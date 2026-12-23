@@ -398,7 +398,7 @@ function drawEnergy() {
   let lo = Math.min(...es);
   let hi = Math.max(...es);
   const pad = Math.max((hi - lo) * 0.08, 1e-9);
-  const { X, Y } = axes(g, box, [0, p.T * u.t], [lo - pad, hi + pad], "time t (s)", "energy E");
+  const { X, Y } = axes(g, box, [0, p.T * u.t], [lo - pad, hi + pad], "time t (s)", "energy E (dimensionless)");
   line(g, X, Y, ts, es, css("--series-1"));
   g.fillStyle = css("--ink");
   g.beginPath();
