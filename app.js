@@ -1,0 +1,519 @@
+// User interface and drawing for the aggregation viewer. Written by Claude (AI).
+// The physics is in solver.js.
+
+const $ = (id) => document.getElementById(id);
+const FRAMES = 200;
+
+const PRESETS = [
+  { name: "Swarms form (r·ρ̄ < 1)",                 shape: "noise",  r: 1, mean: 0.5,   L: 40, T: 300,  N: 200 },
+  { name: "Middle: small noise fades (1 < r·ρ̄ < 1.5)", shape: "noise", r: 1, mean: 1.15, L: 80, T: 600, N: 320 },
+  { name: "Middle: a large gap leaves a swarm",     shape: "gap",    r: 1, mean: 1.15,  L: 80, T: 600,  N: 320 },
+  { name: "Disturbances die out (r·ρ̄ > 1.5)",      shape: "gap",    r: 1, mean: 1.7,   L: 80, T: 600,  N: 320 },
+  { name: "Check: large swarm → density 3/(2r)",    shape: "block",  r: 1, mean: 0.565, L: 80, T: 2000, N: 320 },
+  { name: "Check: one clump vs exact shape",        shape: "clump",  r: 1, mean: 0.235, L: 30, T: 300,  N: 160 },
+  { name: "Check: growth rate of a small wave",     shape: "wave",   r: 1, mean: 0.3,   L: 20, T: 10,   N: 200 },
+  { name: "Two groups merge",                       shape: "groups", r: 1, mean: 0.3,   L: 30, T: 200,  N: 160 },
+];
+
+let run = null;       // the current run: parameters, frames, exact solution
+let runId = 0;        // increases for every new run, so that an old loop stops
+let playing = null;
+
+// ---------- running a simulation --------------------------------------------------------
+
+function readParams() {
+  const clamp = (id, lo, hi) => {
+    const v = Math.min(hi, Math.max(lo, Number($(id).value) || lo));
+    $(id).value = v;
+    return v;
+  };
+  return {
+    shape: $("shape").value,
+    r: Number($("r").value),
+    mean: Number($("mean").value),
+    L: clamp("L", 10, 100),
+    T: clamp("T", 5, 6000),
+    N: Number($("N").value),
+  };
+}
+
+// Run a simulation, giving the browser a chance to redraw in between.
+async function simulate(p, N, id, onFrame) {
+  const sim = makeSimulation(initialDensity(p.shape, N, p.L, p.mean), p.L, p.r);
+  onFrame(sim.snapshot(), 0);
+  let last = performance.now();
+  for (let k = 1; k <= FRAMES; k++) {
+    sim.advanceTo(p.T * (k / FRAMES) ** 2);   // more frames early, when things change fast
+    onFrame(sim.snapshot(), k);
+    if (performance.now() - last > 60) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      last = performance.now();
+      if (id !== runId) return false;
+    }
+  }
+  return true;
+}
+
+async function start() {
+  const id = ++runId;
+  stopPlaying();
+  const p = readParams();
+  run = { p, dx: p.L / p.N, frames: [], exact: null, done: false };
+  if (p.shape === "clump" || p.shape === "groups") {
+    const M = p.mean * p.L;
+    const clump = exactClump(M, p.r);
+    // use it only if the bisection really reached this mass and the clump fits the domain
+    if (Math.abs(clump.mass - M) < 0.005 * M && clump.halfWidth < 0.4 * p.L) run.exact = clump;
+  }
+  $("gridCard").hidden = true;
+  $("gridCheck").className = "wait";
+  $("gridCheck").textContent = "waiting for the run to finish";
+  for (const c of ["massCheck", "energyCheck", "handCheck"]) {
+    $(c).className = "wait";
+    $(c).textContent = "computing";
+  }
+  const current = run;
+  let shown = performance.now();
+  const finished = await simulate(p, p.N, id, (frame, k) => {
+    current.frames.push(frame);
+    $("time").max = k;
+    $("time").value = k;
+    if (performance.now() - shown > 100 || k === 0) {
+      shown = performance.now();
+      drawProfile();
+      $("timeLabel").textContent = `computing… ${Math.round((100 * k) / FRAMES)} %`;
+    }
+  });
+  if (!finished) return;
+  current.done = true;
+  $("time").value = 0;
+  drawAll();
+  showChecks();
+  await gridCheck();   // cheap: half as many cells and four times fewer time steps
+}
+
+// ---------- the checks ------------------------------------------------------------------
+
+function verdict(id, ok, text) {
+  $(id).className = ok === null ? "wait" : ok ? "pass" : "fail";
+  $(id).textContent = text;
+}
+
+// Centre of a periodic density (circular mean), so a clump across the edge is handled.
+function centreOf(rho, L) {
+  let c = 0;
+  let s = 0;
+  rho.forEach((v, i) => {
+    const a = (2 * Math.PI * (i + 0.5)) / rho.length;
+    c += v * Math.cos(a);
+    s += v * Math.sin(a);
+  });
+  return ((Math.atan2(s, c) / (2 * Math.PI) + 1) % 1) * L;
+}
+
+function exactOnGrid(frame) {
+  const { p, dx, exact } = run;
+  const centre = centreOf(frame.rho, p.L);
+  return Array.from(frame.rho, (_, i) => {
+    let d = Math.abs((i + 0.5) * dx - centre);
+    d = Math.min(d, p.L - d);
+    return clumpValue(exact, d);
+  });
+}
+
+function showChecks() {
+  const { p, frames, dx } = run;
+  const first = frames[0];
+  const last = frames[frames.length - 1];
+
+  const drift = Math.max(...frames.map((f) => Math.abs(f.mass - first.mass))) / first.mass;
+  verdict("massCheck", drift < 1e-9, `largest relative change ${drift.toExponential(1)} (limit 1e-9). M = ${first.mass.toFixed(2)} animals.`);
+
+  let rise = 0;
+  for (let k = 1; k < frames.length; k++) rise = Math.max(rise, frames[k].energy - frames[k - 1].energy);
+  const tol = 1e-9 * Math.max(1, Math.abs(first.energy));
+  verdict("energyCheck", rise <= tol, `E went from ${first.energy.toFixed(4)} to ${last.energy.toFixed(4)}; largest rise between frames ${rise.toExponential(1)}.`);
+
+  const units = unitScale();
+  if (p.shape === "wave") {
+    const q = (2 * Math.PI * 3) / p.L;
+    const theory = p.mean * q * q * (1 / (1 + q * q) - p.r * p.mean);
+    const amplitude = (f) => {
+      let c = 0;
+      let s = 0;
+      f.rho.forEach((v, i) => {
+        c += v * Math.cos(q * (i + 0.5) * dx);
+        s += v * Math.sin(q * (i + 0.5) * dx);
+      });
+      return (2 * Math.hypot(c, s)) / f.rho.length;
+    };
+    const measured = Math.log(amplitude(last) / amplitude(first)) / p.T;
+    const ok = Math.abs(measured - theory) <= 0.02 * Math.abs(theory) + 1e-4;
+    verdict("handCheck", ok, `growth rate σ: by hand ${theory.toFixed(4)}, computed ${measured.toFixed(4)} (in V/ℓ).`);
+  } else if (p.shape === "block") {
+    const target = 1.5 / p.r;
+    const ok = Math.abs(last.max - target) <= 0.02 * target;
+    verdict("handCheck", ok, `plateau density: by hand 3/(2r) = ${(target * units.rho).toFixed(3)}, computed peak ${(last.max * units.rho).toFixed(3)} animals/m.` +
+      (ok ? "" : " The swarm may not be large or settled enough; raise the end time."));
+  } else if (run.exact) {
+    const ex = exactOnGrid(last);
+    const l1 = (ex.reduce((sum, v, i) => sum + Math.abs(v - last.rho[i]), 0) * dx) / last.mass;
+    const peakGap = Math.abs(last.max - run.exact.peak) / run.exact.peak;
+    const ok = l1 < 0.03 && peakGap < 0.02;
+    verdict("handCheck", ok, `resting shape: exact peak ${(run.exact.peak * units.rho).toFixed(3)}, computed ${(last.max * units.rho).toFixed(3)} animals/m; area between the curves ${(100 * l1).toFixed(2)} % of M.` +
+      (ok ? "" : " The groups may not have finished merging or settling."));
+  } else {
+    verdict("handCheck", null, "No closed result applies to this start. Choose a preset beginning with “Check”.");
+  }
+}
+
+async function gridCheck() {
+  if (!run || !run.done) return;
+  const id = runId;
+  const current = run;
+  const { p } = current;
+  const coarseN = p.N / 2;
+  $("gridCheck").className = "wait";
+  $("gridCheck").textContent = `running with ${coarseN} cells…`;
+  let coarse = null;
+  const finished = await simulate(p, coarseN, id, (f) => { coarse = f; });
+  if (!finished) return;
+  const fine = current.frames[current.frames.length - 1];
+  // average pairs of fine cells so both live on the coarse grid
+  const diff = Array.from({ length: coarseN }, (_, i) => (fine.rho[2 * i] + fine.rho[2 * i + 1]) / 2 - coarse.rho[i]);
+  const l1 = (diff.reduce((s, v) => s + Math.abs(v), 0) * (p.L / coarseN)) / fine.mass;
+  const worst = Math.max(...diff.map(Math.abs));
+  verdict("gridCheck", l1 < 0.03, `${p.N} vs ${coarseN} cells: area between the curves ${(100 * l1).toFixed(2)} % of M (limit 3 %), largest pointwise gap ${(worst * unitScale().rho).toFixed(3)} animals/m.` +
+    (l1 < 0.03 ? "" : " Late in a run, separate swarms drift together very slowly and where they end up depends on the grid: try more cells or an earlier end time."));
+  current.diff = diff;
+  $("gridCard").hidden = false;
+  drawGrid();
+}
+
+// ---------- drawing ---------------------------------------------------------------------
+
+// Scaled variables -> metres and seconds.
+function unitScale() {
+  const ell = Number($("ell").value) || 1;
+  const speed = Number($("speed").value) || 1;
+  return { x: ell, t: ell / speed, rho: 1 / ell };
+}
+
+const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+function ticks(lo, hi, count) {
+  const raw = (hi - lo) / count;
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 5, 10].map((m) => m * mag).find((s) => s >= raw);
+  const out = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-6; v += step) out.push(Math.abs(v) < step * 1e-6 ? 0 : v);
+  return out;
+}
+
+const fmt = (v) => (Math.abs(v) >= 1000 ? v.toFixed(0) : String(Number(v.toPrecision(3))));
+
+function setupCanvas(canvas) {
+  const ratio = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth;
+  // remember the designed height: setting canvas.height below overwrites the attribute
+  if (!canvas.dataset.h) canvas.dataset.h = canvas.getAttribute("height");
+  const height = Number(canvas.dataset.h);
+  canvas.width = Math.round(w * ratio);
+  canvas.height = Math.round(height * ratio);
+  canvas.style.height = height + "px";
+  const g = canvas.getContext("2d");
+  g.setTransform(ratio, 0, 0, ratio, 0, 0);
+  g.font = "12px system-ui, 'Segoe UI', sans-serif";
+  return { g, w, h: height, box: { left: 62, top: 8, right: w - 14, bottom: height - 40 } };
+}
+
+function axes(g, box, xr, yr, xLabel, yLabel, flipY) {
+  const X = (v) => box.left + ((v - xr[0]) / (xr[1] - xr[0])) * (box.right - box.left);
+  const Y = (v) => {
+    const f = (v - yr[0]) / (yr[1] - yr[0]);
+    return flipY ? box.top + f * (box.bottom - box.top) : box.bottom - f * (box.bottom - box.top);
+  };
+  g.lineWidth = 1;
+  g.fillStyle = css("--ink-2");
+  g.strokeStyle = css("--grid");
+  g.textAlign = "right";
+  g.textBaseline = "middle";
+  for (const v of ticks(yr[0], yr[1], 5)) {
+    g.beginPath();
+    g.moveTo(box.left, Y(v));
+    g.lineTo(box.right, Y(v));
+    g.stroke();
+    g.fillText(fmt(v), box.left - 6, Y(v));
+  }
+  g.textAlign = "center";
+  g.textBaseline = "top";
+  for (const v of ticks(xr[0], xr[1], 8)) g.fillText(fmt(v), X(v), box.bottom + 6);
+  g.strokeStyle = css("--axis");
+  g.beginPath();
+  g.moveTo(box.left, box.top);
+  g.lineTo(box.left, box.bottom);
+  g.lineTo(box.right, box.bottom);
+  g.stroke();
+  g.fillText(xLabel, (box.left + box.right) / 2, box.bottom + 22);
+  g.save();
+  g.translate(12, (box.top + box.bottom) / 2);
+  g.rotate(-Math.PI / 2);
+  g.textBaseline = "middle";
+  g.fillText(yLabel, 0, 0);
+  g.restore();
+  return { X, Y };
+}
+
+function line(g, X, Y, xs, ys, color, dash = []) {
+  g.strokeStyle = color;
+  g.lineWidth = 2;
+  g.setLineDash(dash);
+  g.beginPath();
+  xs.forEach((x, i) => (i ? g.lineTo(X(x), Y(ys[i])) : g.moveTo(X(x), Y(ys[i]))));
+  g.stroke();
+  g.setLineDash([]);
+}
+
+const positions = (n, L, scale) => Array.from({ length: n }, (_, i) => ((i + 0.5) * L * scale) / n);
+
+function currentFrame() {
+  return run.frames[Math.min(Number($("time").value), run.frames.length - 1)];
+}
+
+function drawProfile() {
+  const { p, frames } = run;
+  const u = unitScale();
+  const frame = currentFrame();
+  const { g, box } = setupCanvas($("profile"));
+  const xs = positions(p.N, p.L, u.x);
+  const top = Math.max(1.6 / p.r, ...frames.map((f) => f.max)) * u.rho * 1.08;
+  const { X, Y } = axes(g, box, [0, p.L * u.x], [0, top], "position x (m)", "density (animals/m)");
+  const legend = [["density ρ", "--series-1"], ["sensed density s", "--series-2"], ["start", "--axis"]];
+
+  const scale = (a) => Array.from(a, (v) => v * u.rho);
+  line(g, X, Y, xs, scale(frames[0].rho), css("--axis"));
+  line(g, X, Y, xs, scale(frame.s), css("--series-2"));
+  line(g, X, Y, xs, scale(frame.rho), css("--series-1"));
+  if (run.exact) {                                       // dashed, on top, so both stay visible
+    line(g, X, Y, xs, scale(exactOnGrid(frame)), css("--series-3"), [6, 4]);
+    legend.push(["exact resting shape (same M, dashed)", "--series-3"]);
+  }
+
+  const ref = (1.5 / p.r) * u.rho;                       // the 3/(2r) level
+  g.strokeStyle = css("--ink-2");
+  g.lineWidth = 1;
+  g.setLineDash([2, 4]);
+  g.beginPath();
+  g.moveTo(box.left, Y(ref));
+  g.lineTo(box.right, Y(ref));
+  g.stroke();
+  g.setLineDash([]);
+  g.fillStyle = css("--ink-2");
+  g.textAlign = "right";
+  g.textBaseline = "bottom";
+  g.fillText("3/(2r), large-swarm density", box.right, Y(ref) - 2);
+
+  $("legend").innerHTML = legend.map(([name, c]) => `<span style="--c: var(${c})">${name}</span>`).join("");
+  $("timeLabel").textContent = `t = ${fmt(frame.t * u.t)} s`;
+  $("profile").hover = (px) => {
+    const i = Math.min(p.N - 1, Math.max(0, Math.floor(((px - box.left) / (box.right - box.left)) * p.N)));
+    return `x = ${fmt(xs[i])} m\nρ = ${(frame.rho[i] * u.rho).toFixed(3)} animals/m\ns = ${(frame.s[i] * u.rho).toFixed(3)} animals/m`;
+  };
+}
+
+function rampColor(f) {
+  const hex = (c) => [1, 3, 5].map((k) => parseInt(c.slice(k, k + 2), 16));
+  const [lo, mid, hi] = ["--ramp-lo", "--ramp-mid", "--ramp-hi"].map((n) => hex(css(n)));
+  const [a, b, w] = f < 0.5 ? [lo, mid, f * 2] : [mid, hi, f * 2 - 1];
+  return a.map((v, i) => Math.round(v + (b[i] - v) * w));
+}
+
+function frameAt(t) {
+  const { frames } = run;
+  let k = 0;
+  while (k < frames.length - 1 && frames[k + 1].t <= t) k++;
+  return frames[k];
+}
+
+function drawHeat() {
+  const { p, frames } = run;
+  const u = unitScale();
+  const { g, box } = setupCanvas($("heat"));
+  box.right -= 90;                                       // room for the colour scale
+  const rows = 240;
+  const max = Math.max(...frames.map((f) => f.max));
+  const image = new ImageData(p.N, rows);
+  const lut = Array.from({ length: 256 }, (_, i) => rampColor(i / 255));
+  for (let row = 0; row < rows; row++) {
+    const f = frameAt((p.T * (row + 0.5)) / rows);       // linear time axis
+    for (let i = 0; i < p.N; i++) {
+      const c = lut[Math.min(255, Math.max(0, Math.round((f.rho[i] / max) * 255)))];
+      image.data.set([c[0], c[1], c[2], 255], 4 * (row * p.N + i));
+    }
+  }
+  const off = document.createElement("canvas");
+  off.width = p.N;
+  off.height = rows;
+  off.getContext("2d").putImageData(image, 0, 0);
+  const { Y } = axes(g, box, [0, p.L * u.x], [0, p.T * u.t], "position x (m)", "time t (s), downward", true);
+  g.imageSmoothingEnabled = false;
+  g.drawImage(off, box.left, box.top, box.right - box.left, box.bottom - box.top);
+
+  const height = box.bottom - box.top;
+  for (let y = 0; y < height; y++) {
+    g.fillStyle = `rgb(${rampColor(1 - y / height).join(",")})`;
+    g.fillRect(box.right + 30, box.top + y, 12, 1.5);
+  }
+  g.strokeStyle = css("--axis");
+  g.strokeRect(box.right + 30, box.top, 12, height);
+  g.fillStyle = css("--ink-2");
+  g.textAlign = "left";
+  g.textBaseline = "top";
+  g.fillText(fmt(max * u.rho), box.right + 46, box.top);
+  g.textBaseline = "bottom";
+  g.fillText("0", box.right + 46, box.bottom);
+  g.fillText("animals/m", box.right + 26, box.bottom + 18);
+
+  // mark the time shown in the chart above
+  g.strokeStyle = css("--ink");
+  g.lineWidth = 1;
+  g.beginPath();
+  g.moveTo(box.left, Y(currentFrame().t * u.t));
+  g.lineTo(box.right, Y(currentFrame().t * u.t));
+  g.stroke();
+
+  $("heat").hover = (px, py) => {
+    const i = Math.min(p.N - 1, Math.max(0, Math.floor(((px - box.left) / (box.right - box.left)) * p.N)));
+    const t = Math.min(p.T, Math.max(0, ((py - box.top) / height) * p.T));
+    return `x = ${fmt(((i + 0.5) * p.L * u.x) / p.N)} m\nt = ${fmt(t * u.t)} s\nρ = ${(frameAt(t).rho[i] * u.rho).toFixed(3)} animals/m`;
+  };
+}
+
+function drawEnergy() {
+  const { p, frames } = run;
+  const u = unitScale();
+  const { g, box } = setupCanvas($("energy"));
+  const ts = frames.map((f) => f.t * u.t);
+  const es = frames.map((f) => f.energy);
+  let lo = Math.min(...es);
+  let hi = Math.max(...es);
+  const pad = Math.max((hi - lo) * 0.08, 1e-9);
+  const { X, Y } = axes(g, box, [0, p.T * u.t], [lo - pad, hi + pad], "time t (s)", "energy E");
+  line(g, X, Y, ts, es, css("--series-1"));
+  g.fillStyle = css("--ink");
+  g.beginPath();
+  g.arc(X(currentFrame().t * u.t), Y(currentFrame().energy), 4, 0, 2 * Math.PI);
+  g.fill();
+  $("energy").hover = (px) => {
+    const f = frameAt(Math.min(p.T, Math.max(0, ((px - box.left) / (box.right - box.left)) * p.T)));
+    return `t = ${fmt(f.t * u.t)} s\nE = ${f.energy.toFixed(4)}`;
+  };
+}
+
+function drawGrid() {
+  const { p, diff } = run;
+  const u = unitScale();
+  const { g, box } = setupCanvas($("gridPlot"));
+  const ys = diff.map((v) => v * u.rho);
+  const m = Math.max(...ys.map(Math.abs), 1e-6) * 1.1;
+  const { X, Y } = axes(g, box, [0, p.L * u.x], [-m, m], "position x (m)", "difference (animals/m)");
+  const xs = positions(diff.length, p.L, u.x);
+  line(g, X, Y, xs, ys, css("--series-1"));
+  $("gridPlot").hover = (px) => {
+    const i = Math.min(diff.length - 1, Math.max(0, Math.floor(((px - box.left) / (box.right - box.left)) * diff.length)));
+    return `x = ${fmt(xs[i])} m\ndifference = ${ys[i].toExponential(2)} animals/m`;
+  };
+}
+
+function fillTables() {
+  const { p, frames } = run;
+  const u = unitScale();
+  const frame = currentFrame();
+  const row = (cells, tag = "td") => `<tr>${cells.map((c) => `<${tag}>${c}</${tag}>`).join("")}</tr>`;
+  $("profileTable").innerHTML = row(["x (m)", "ρ (animals/m)", "s (animals/m)"], "th") +
+    positions(p.N, p.L, u.x).map((x, i) => row([fmt(x), (frame.rho[i] * u.rho).toFixed(4), (frame.s[i] * u.rho).toFixed(4)])).join("");
+  $("historyTable").innerHTML = row(["t (s)", "M (animals)", "E", "peak ρ"], "th") +
+    frames.filter((_, k) => k % 10 === 0).map((f) => row([fmt(f.t * u.t), f.mass.toFixed(6), f.energy.toFixed(4), (f.max * u.rho).toFixed(3)])).join("");
+}
+
+function drawAll() {
+  if (!run || !run.done) return;
+  drawProfile();
+  drawHeat();
+  drawEnergy();
+  if (run.diff) drawGrid();
+  if (document.querySelector("details").open) fillTables();
+}
+
+// ---------- controls ----------------------------------------------------------------------
+
+function showRegime() {
+  const r = Number($("r").value);
+  const mean = Number($("mean").value);
+  const L = Number($("L").value);
+  $("rOut").textContent = r.toFixed(2);
+  $("meanOut").textContent = mean.toFixed(3);
+  const k = r * mean;
+  const regime = k < 1 ? "uniform state unstable to long waves: swarms form"
+    : k < 1.5 ? "small noise fades, but a large disturbance can leave a swarm"
+    : "disturbances are expected to die out";
+  $("regime").textContent = `r·ρ̄ = ${k.toFixed(2)} → ${regime}. Total M = ρ̄·L = ${(mean * L).toFixed(1)} animals.`;
+}
+
+function applyPreset(i) {
+  const p = PRESETS[i];
+  for (const key of ["shape", "r", "mean", "L", "T", "N"]) $(key).value = p[key];
+  showRegime();
+  start();
+}
+
+function stopPlaying() {
+  clearInterval(playing);
+  playing = null;
+  $("play").textContent = "Play";
+}
+
+function showTime() {
+  if (!run || !run.done) return;
+  drawProfile();
+  drawHeat();
+  drawEnergy();
+  if (document.querySelector("details").open) fillTables();
+}
+
+PRESETS.forEach((p, i) => $("preset").add(new Option(p.name, i)));
+$("preset").addEventListener("change", (e) => applyPreset(Number(e.target.value)));
+for (const id of ["r", "mean", "L"]) $(id).addEventListener("input", showRegime);
+for (const id of ["r", "mean", "L", "T", "N", "shape"]) $(id).addEventListener("change", start);
+for (const id of ["ell", "speed"]) $(id).addEventListener("change", () => { drawAll(); if (run && run.done) showChecks(); });
+$("run").addEventListener("click", start);
+$("time").addEventListener("input", () => { stopPlaying(); showTime(); });
+$("play").addEventListener("click", () => {
+  if (playing) return stopPlaying();
+  if (!run || !run.done) return;
+  if (Number($("time").value) >= FRAMES) $("time").value = 0;
+  $("play").textContent = "Pause";
+  playing = setInterval(() => {
+    $("time").value = Number($("time").value) + 1;
+    showTime();
+    if (Number($("time").value) >= FRAMES) stopPlaying();
+  }, 60);
+});
+document.querySelector("details").addEventListener("toggle", () => { if (run && run.done) fillTables(); });
+
+for (const canvas of document.querySelectorAll("canvas")) {
+  canvas.addEventListener("mousemove", (e) => {
+    if (!canvas.hover) return;
+    const b = canvas.getBoundingClientRect();
+    const tip = $("tooltip");
+    tip.textContent = canvas.hover(e.clientX - b.left, e.clientY - b.top);
+    tip.style.display = "block";
+    tip.style.left = Math.min(e.clientX + 12, window.innerWidth - tip.offsetWidth - 4) + "px";
+    tip.style.top = e.clientY + 12 + "px";
+  });
+  canvas.addEventListener("mouseleave", () => { $("tooltip").style.display = "none"; });
+}
+window.addEventListener("resize", drawAll);
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", drawAll);
+
+applyPreset(0);
