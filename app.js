@@ -18,6 +18,8 @@ const PRESETS = [
 let run = null;       // the current run: parameters, frames, exact solution
 let runId = 0;        // increases for every new run, so that an old loop stops
 let playing = null;
+let chosen = null;              // the fish whose velocity is explained
+let drawn = [];                 // where each fish was last drawn (for clicking)
 
 // ---------- running a simulation --------------------------------------------------------
 
@@ -59,6 +61,8 @@ async function start() {
   stopPlaying();
   const p = readParams();
   run = { p, dx: p.L / p.N, frames: [], exact: null, done: false };
+  headings = [];
+  tails = [];
   if (p.shape === "clump" || p.shape === "groups") {
     const M = p.mean * p.L;
     const clump = exactClump(M, p.r);
@@ -86,10 +90,27 @@ async function start() {
   });
   if (!finished) return;
   current.done = true;
+  prepare(current);
   $("time").value = 0;
   drawAll();
   showChecks();
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) play();
   await gridCheck();   // cheap: half as many cells and four times fewer time steps
+}
+
+// Playback gives more time to the moments when the density changes, and hurries through quiet ones.
+function prepare(current) {
+  const { frames, dx, p } = current;
+  const change = frames.map((f, k) => (k ? f.rho.reduce((sum, v, i) => sum + Math.abs(v - frames[k - 1].rho[i]), 0) : 0));
+  const total = change.reduce((a, b) => a + b, 0);
+  let cum = 0;
+  current.schedule = change.map((c, k) => (cum += k ? 0.35 / FRAMES + (total > 0 ? (0.65 * c) / total : 0.65 / FRAMES) : 0));
+  // one arrow scale for the whole run, so that a weak pull looks weak
+  let biggest = 0.05;
+  for (const f of frames) {
+    for (let i = 0; i < p.N; i++) biggest = Math.max(biggest, Math.abs(f.s[(i + 1) % p.N] - f.s[i]) / dx);
+  }
+  current.arrowMax = biggest;
 }
 
 // ---------- the checks ------------------------------------------------------------------
@@ -163,7 +184,7 @@ function showChecks() {
     verdict("handCheck", ok, `resting shape: exact peak ${(run.exact.peak * units.rho).toFixed(3)}, computed ${(last.max * units.rho).toFixed(3)} animals/m; area between the curves ${(100 * l1).toFixed(2)} % of M.` +
       (ok ? "" : " The groups may not have finished merging or settling."));
   } else {
-    verdict("handCheck", null, "No closed result applies to this start. Choose a preset beginning with “Check”.");
+    verdict("handCheck", null, "No closed result applies to this start. Choose one of the test cases at the top.");
   }
 }
 
@@ -209,6 +230,8 @@ function ticks(lo, hi, count) {
   for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-6; v += step) out.push(Math.abs(v) < step * 1e-6 ? 0 : v);
   return out;
 }
+
+const PLAY_MS = 12000;          // length of one playback
 
 const fmt = (v) => (Math.abs(v) >= 1000 ? v.toFixed(0) : String(Number(v.toPrecision(3))));
 
@@ -288,7 +311,7 @@ function drawProfile() {
   const xs = positions(p.N, p.L, u.x);
   const top = Math.max(1.6 / p.r, ...frames.map((f) => f.max)) * u.rho * 1.08;
   const { X, Y } = axes(g, box, [0, p.L * u.x], [0, top], "position x (m)", "density (animals/m)");
-  const legend = [["density ρ", "--series-1"], ["sensed density s", "--series-2"], ["start", "--axis"]];
+  const legend = [["density <math><mi>ρ</mi></math>", "--series-1"], ["sensed density <math><mi>s</mi></math>", "--series-2"], ["start", "--axis"]];
 
   const scale = (a) => Array.from(a, (v) => v * u.rho);
   line(g, X, Y, xs, scale(frames[0].rho), css("--axis"));
@@ -313,12 +336,125 @@ function drawProfile() {
   g.textBaseline = "bottom";
   g.fillText("3/(2r), large-swarm density", box.right, Y(ref) - 2);
 
+  drawFish();
   $("legend").innerHTML = legend.map(([name, c]) => `<span style="--c: var(${c})">${name}</span>`).join("");
   $("timeLabel").textContent = `t = ${fmt(frame.t * u.t)} s`;
   $("profile").hover = (px) => {
     const i = Math.min(p.N - 1, Math.max(0, Math.floor(((px - box.left) / (box.right - box.left)) * p.N)));
     return `x = ${fmt(xs[i])} m\nρ = ${(frame.rho[i] * u.rho).toFixed(3)} animals/m\ns = ${(frame.s[i] * u.rho).toFixed(3)} animals/m`;
   };
+}
+
+const MOVING = 5e-4;           // slower than this (in V), a fish is drawn at rest
+let headings = [];             // which way each fish last swam
+let tails = [];                // phase of each tail beat
+
+const schoolSize = (M) => Math.min(120, Math.max(30, Math.round(M)));
+
+// The same density as a school of fish, with the same position axis as the chart below it.
+function drawFish() {
+  const { p, frames } = run;
+  const k = Math.min(Number($("time").value), frames.length - 1);
+  const { g, w, h } = setupCanvas($("fish"));
+  const left = 62;
+  const right = w - 14;
+  const X = (x) => left + (x / p.L) * (right - left);
+
+  const M = frames[0].mass;
+  const count = schoolSize(M);
+  const where = fishPositions(frames[k], p.L, count);
+  const speeds = frames.length > 1
+    ? fishSpeeds(frames[Math.max(0, k - 1)], frames[Math.max(1, k)], p.L, count)
+    : where.map(() => 0);
+  if (chosen === null || chosen >= count) chosen = Math.floor(count * 0.2);
+
+  g.fillStyle = css("--water");
+  g.fillRect(0, 0, w, h);
+
+  const size = Math.min(1.7, Math.max(0.75, w / 560)) * (count > 60 ? 0.72 : 1);   // smaller in big schools
+  drawn = where.map((x, i) => {
+    const moving = Math.abs(speeds[i]) > MOVING;
+    if (moving) headings[i] = Math.sign(speeds[i]);
+    const spread = (i * 0.618034) % 1;          // up-down position: only to avoid overlap
+    const at = { x: X(x), y: 14 + spread * (h - 28) };
+    drawOneFish(g, at.x, at.y, size, headings[i] || 1, moving ? Math.sin(tails[i] || i) : 0,
+      css("--series-1"), css("--water"));
+    return at;
+  });
+
+  const each = fmt(M / count);
+  $("fishNote").textContent = `Click a fish to see what moves it. Each one stands for ${each} ${each === "1" ? "animal" : "animals"}; ` +
+    "up and down has no meaning.";
+
+  // arrows for the chosen fish
+  const fish = drawn[chosen];
+  const terms = velocityTerms(frames[k], p.L, p.r, where[chosen]);
+  const net = terms.pull + terms.push;
+  if (run.done) {
+    g.strokeStyle = css("--ink");
+    g.lineWidth = 1.5;
+    g.beginPath();
+    g.arc(fish.x, fish.y, 14 * size, 0, 2 * Math.PI);
+    g.stroke();
+    g.font = "600 12px system-ui, 'Segoe UI', sans-serif";
+    const scale = Math.min(150, w * 0.22) / run.arrowMax;
+    const y = Math.min(h - 32, Math.max(32, fish.y));
+    drawArrow(g, fish.x, y - 22, terms.pull * scale, css("--pull"), "pull", w);
+    drawArrow(g, fish.x, y + 22, terms.push * scale, css("--push"), "push", w);
+  }
+  const speed = unitScale().x / unitScale().t;
+  const show = (v) => (Math.abs(v * speed) < 5e-4 ? "0.000 m/s"
+    : `${v > 0 ? "+" : "−"}${Math.abs(v * speed).toFixed(3)} m/s ${v > 0 ? "→" : "←"}`);
+  $("pullVal").textContent = show(terms.pull);
+  $("pushVal").textContent = show(terms.push);
+  $("netVal").textContent = show(net) + (Math.abs(net) <= 2e-3 && Math.abs(terms.pull) > 0.01 ? " (pull and push cancel)" : "");
+
+  $("status").textContent = run.done ? describe(k, speeds) : "computing…";
+}
+
+// One sentence about what is happening at this moment.
+function describe(k, speeds) {
+  const { p, frames, dx } = run;
+  const rho = frames[k].rho;
+  const mean = frames[0].mass / p.L;
+  const spread = (f) => Math.max(...f.rho) - Math.min(...f.rho);
+  const even = spread(frames[k]) < 0.15 * mean;
+  if (k === 0) return even ? "Start: the fish are spread out almost evenly." : "Start: the fish are unevenly spread.";
+  if (even) return "The fish are spread out almost evenly.";
+
+  const empty = 0.02;                           // below this density the water counts as empty
+  const start = rho.findIndex((v) => v < empty);
+  if (start < 0) {
+    const before = frames[Math.max(0, k - 1)];
+    const after = frames[Math.max(1, k)];
+    return spread(after) < spread(before) ? "The fish are spreading back out." : "The fish are starting to bunch up.";
+  }
+  let schools = 0;
+  let mass = 0;
+  for (let j = 1; j <= p.N; j++) {
+    const v = rho[(start + j) % p.N];
+    if (v >= empty) mass += v * dx;
+    else {
+      if (mass >= 0.5) schools++;
+      mass = 0;
+    }
+  }
+  const resting = Math.max(...speeds.map(Math.abs)) <= 2e-3;
+  const state = resting ? "almost at rest." : "still moving.";
+  if (schools > 1) return `${schools} schools with empty water between them, ${state}`;
+  const emptyShare = rho.filter((v) => v < empty).length / p.N;
+  return emptyShare < 0.5 ? `One big school with a gap in it, ${state}` : `One school with empty water around it, ${state}`;
+}
+
+// Advance the tail beats by one playback step.
+function beatTails() {
+  const { p, frames } = run;
+  const k = Math.min(Number($("time").value), frames.length - 1);
+  if (k < 1) return;
+  const count = schoolSize(frames[0].mass);
+  fishSpeeds(frames[k - 1], frames[k], p.L, count).forEach((v, i) => {
+    if (Math.abs(v) > MOVING) tails[i] = (tails[i] || i) + Math.min(1.5, 0.6 + 6 * Math.abs(v));
+  });
 }
 
 function rampColor(f) {
@@ -339,6 +475,7 @@ function drawHeat() {
   const { p, frames } = run;
   const u = unitScale();
   const { g, box } = setupCanvas($("heat"));
+  if (!$("heat").clientWidth) return;
   box.right -= 90;                                       // room for the colour scale
   const rows = 240;
   const max = Math.max(...frames.map((f) => f.max));
@@ -393,6 +530,7 @@ function drawEnergy() {
   const { p, frames } = run;
   const u = unitScale();
   const { g, box } = setupCanvas($("energy"));
+  if (!$("energy").clientWidth) return;
   const ts = frames.map((f) => f.t * u.t);
   const es = frames.map((f) => f.energy);
   let lo = Math.min(...es);
@@ -414,6 +552,7 @@ function drawGrid() {
   const { p, diff } = run;
   const u = unitScale();
   const { g, box } = setupCanvas($("gridPlot"));
+  if (!$("gridPlot").clientWidth) return;
   const ys = diff.map((v) => v * u.rho);
   const m = Math.max(...ys.map(Math.abs), 1e-6) * 1.1;
   const { X, Y } = axes(g, box, [0, p.L * u.x], [-m, m], "position x (m)", "difference (animals/m)");
@@ -442,7 +581,7 @@ function drawAll() {
   drawHeat();
   drawEnergy();
   if (run.diff) drawGrid();
-  if (document.querySelector("details").open) fillTables();
+  if ($("dataDetails").open) fillTables();
 }
 
 // ---------- controls ----------------------------------------------------------------------
@@ -453,16 +592,23 @@ function showRegime() {
   const L = Number($("L").value);
   $("rOut").textContent = r.toFixed(2);
   $("meanOut").textContent = mean.toFixed(3);
+  $("countOut").textContent = `(${fmt(mean * L)} animals on ${L} sensing ranges)`;
   const k = r * mean;
-  const regime = k < 1 ? "uniform state unstable to long waves: swarms form"
-    : k < 1.5 ? "small noise fades, but a large disturbance can leave a swarm"
-    : "disturbances are expected to die out";
-  $("regime").textContent = `r·ρ̄ = ${k.toFixed(2)} → ${regime}. Total M = ρ̄·L = ${(mean * L).toFixed(1)} animals.`;
+  const [sign, regime] = k < 1 ? [`${k.toFixed(2)} &lt; 1`, "an even spread is unstable, so schools form"]
+    : k < 1.5 ? [`1 &lt; ${k.toFixed(2)} &lt; 1.5`, "small ripples fade, but a large disturbance can leave a school"]
+    : [`${k.toFixed(2)} &gt; 1.5`, "disturbances are expected to die out"];
+  $("regime").innerHTML = `<math><mrow><mi>r</mi><mover accent="true"><mi>ρ</mi><mo stretchy="true">‾</mo></mover></mrow></math> = ${sign}: ${regime}.`;
+}
+
+function markScenario(i) {
+  for (const b of document.querySelectorAll(".scenarios button")) b.setAttribute("aria-pressed", String(Number(b.dataset.i) === i));
 }
 
 function applyPreset(i) {
   const p = PRESETS[i];
   for (const key of ["shape", "r", "mean", "L", "T", "N"]) $(key).value = p[key];
+  markScenario(i);
+  chosen = null;
   showRegime();
   start();
 }
@@ -470,7 +616,29 @@ function applyPreset(i) {
 function stopPlaying() {
   clearInterval(playing);
   playing = null;
-  $("play").textContent = "Play";
+  const atEnd = run && run.done && Number($("time").value) >= FRAMES;
+  $("play").textContent = atEnd ? "Replay" : "Play";
+}
+
+function play() {
+  if (!run || !run.done) return;
+  if (Number($("time").value) >= FRAMES) $("time").value = 0;
+  stopPlaying();
+  const from = run.schedule[Number($("time").value)] * PLAY_MS;
+  const began = performance.now();
+  $("play").textContent = "Pause";
+  playing = setInterval(() => {
+    const share = (from + performance.now() - began) / PLAY_MS;
+    let k = Number($("time").value);
+    while (k < FRAMES && run.schedule[k] < share) k++;
+    if (share >= 1) k = FRAMES;
+    if (k !== Number($("time").value)) {
+      $("time").value = k;
+      beatTails();
+      showTime();
+    }
+    if (k >= FRAMES) stopPlaying();
+  }, 40);
 }
 
 function showTime() {
@@ -478,28 +646,42 @@ function showTime() {
   drawProfile();
   drawHeat();
   drawEnergy();
-  if (document.querySelector("details").open) fillTables();
+  if ($("dataDetails").open) fillTables();
 }
 
-PRESETS.forEach((p, i) => $("preset").add(new Option(p.name, i)));
-$("preset").addEventListener("change", (e) => applyPreset(Number(e.target.value)));
+for (const b of document.querySelectorAll(".scenarios button")) b.addEventListener("click", () => applyPreset(Number(b.dataset.i)));
 for (const id of ["r", "mean", "L"]) $(id).addEventListener("input", showRegime);
-for (const id of ["r", "mean", "L", "T", "N", "shape"]) $(id).addEventListener("change", start);
+for (const id of ["r", "mean", "L", "T", "N", "shape"]) $(id).addEventListener("change", () => { markScenario(-1); start(); });
 for (const id of ["ell", "speed"]) $(id).addEventListener("change", () => { drawAll(); if (run && run.done) showChecks(); });
 $("run").addEventListener("click", start);
 $("time").addEventListener("input", () => { stopPlaying(); showTime(); });
-$("play").addEventListener("click", () => {
-  if (playing) return stopPlaying();
+$("play").addEventListener("click", () => (playing ? stopPlaying() : play()));
+$("dataDetails").addEventListener("toggle", () => { if (run && run.done) fillTables(); });
+$("more").addEventListener("toggle", () => { drawAll(); });
+$("fish").addEventListener("click", (e) => {
   if (!run || !run.done) return;
-  if (Number($("time").value) >= FRAMES) $("time").value = 0;
-  $("play").textContent = "Pause";
-  playing = setInterval(() => {
-    $("time").value = Number($("time").value) + 1;
-    showTime();
-    if (Number($("time").value) >= FRAMES) stopPlaying();
-  }, 60);
+  const b = $("fish").getBoundingClientRect();
+  const dist = (f) => Math.hypot(f.x - (e.clientX - b.left), f.y - (e.clientY - b.top));
+  chosen = drawn.reduce((best, f, i) => (dist(f) < dist(drawn[best]) ? i : best), 0);
+  drawFish();
 });
-document.querySelector("details").addEventListener("toggle", () => { if (run && run.done) fillTables(); });
+
+// the short version of each check, shown as a badge
+for (const [check, badge, name, value] of [
+  ["massCheck", "badgeMass", "Fish conserved", /change (\S+)/],
+  ["energyCheck", "badgeEnergy", "Energy never rises", /from (\S+ to [^;]+)/],
+  ["handCheck", "badgeHand", "Matches hand result", null],
+  ["gridCheck", "badgeGrid", "Coarser grid agrees", /curves ([\d.]+ %)/],
+]) {
+  new MutationObserver(() => {
+    const text = $(check).textContent;
+    const none = text.startsWith("No closed result");
+    const found = value && text.match(value);
+    $(badge).className = `badge ${none ? "na" : $(check).className}`;
+    $(badge).textContent = none ? "Hand check: in test cases" : found ? `${name} (${found[1]})` : name;
+    $(badge).title = text;
+  }).observe($(check), { attributes: true, childList: true });
+}
 
 for (const canvas of document.querySelectorAll("canvas")) {
   canvas.addEventListener("mousemove", (e) => {

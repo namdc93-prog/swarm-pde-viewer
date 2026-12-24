@@ -10,8 +10,10 @@
     --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666;
     --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,0.10);
     --series-1: #257de0; --series-2: #f47230; --series-3: #00b894;
-    --good: #0aac23; --bad: #dc3c3d;
+    --pull: #c8540f; --push: #007a61;
+    --good: #0a8a1d; --bad: #dc3c3d;
     --ramp-lo: #ffffff; --ramp-mid: #6aabf1; --ramp-hi: #0e3d7e;
+    --water: #eaf3fc;
   }
   @media (prefers-color-scheme: dark) {
     :root {
@@ -19,36 +21,63 @@
       --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
       --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
       --series-1: #338ced; --series-2: #e76624; --series-3: #00a888;
+      --pull: #ff9152; --push: #2fd1ab; --good: #35c94a;
       --ramp-lo: #191919; --ramp-mid: #2370cd; --ramp-hi: #cce3fd;
+      --water: #10202f;
     }
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  main { max-width: 1060px; margin: 0 auto; padding: 20px 16px 48px; }
-  h1 { font-size: 22px; margin: 0 0 4px; }
+  body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 20px 16px 48px; }
+  h1 { font-size: 26px; margin: 0; }
   h2 { font-size: 15px; margin: 0 0 8px; }
   p { margin: 4px 0; }
-  .muted { color: var(--ink-2); }
-  .eq { font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
-  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 14px; margin-top: 14px; }
-  .row { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; }
-  label { display: flex; flex-direction: column; font-size: 12px; color: var(--ink-2); gap: 2px; }
-  label output { color: var(--ink); font-variant-numeric: tabular-nums; }
-  select, button, input[type=number] { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 4px 8px; }
-  input[type=number] { width: 90px; }
+  .muted { color: var(--ink-2); font-size: 13px; }
+  math { font-family: "Cambria Math", "STIX Two Math", "Latin Modern Math", math; }
+  .pull { color: var(--pull); }
+  .push { color: var(--push); }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px; margin-top: 12px; }
+  .rule { text-align: center; }
+  .rule .eqs { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 6px 34px; font-size: 21px; }
+  .rule .words { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 22px; margin-top: 6px; font-size: 13px; color: var(--ink-2); }
+  button, select, input[type=number] { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--axis); border-radius: 8px; padding: 5px 10px; }
   button { cursor: pointer; }
-  input[type=range] { width: 180px; }
-  #time { width: 100%; }
+  .scenarios { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; align-items: center; }
+  .scenarios button.main { font-size: 16px; font-weight: 600; padding: 8px 16px; }
+  .scenarios button.small { font-size: 13px; padding: 3px 9px; }
+  .scenarios button[aria-pressed=true] { background: var(--series-1); border-color: var(--series-1); color: #fff; }
+  #status { font-size: 19px; font-weight: 600; margin: 0 0 8px; min-height: 1.5em; }
   canvas { display: block; width: 100%; }
-  .legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; color: var(--ink-2); margin-bottom: 4px; }
+  #fish { cursor: pointer; border-radius: 6px; }
+  .forces { display: flex; flex-wrap: wrap; gap: 4px 22px; margin: 8px 0 4px; font-size: 15px; font-variant-numeric: tabular-nums; }
+  .forces b { font-weight: 600; }
+  .play { display: flex; gap: 12px; align-items: center; margin-top: 8px; }
+  .play button { min-width: 92px; font-weight: 600; }
+  .play input { flex: 1; }
+  .play span { min-width: 90px; font-variant-numeric: tabular-nums; }
+  .sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+  .sliders label { display: block; }
+  .sliders input { width: 100%; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; color: var(--ink-2); margin: 6px 0 2px; }
   .legend span::before { content: ""; display: inline-block; width: 16px; height: 2px; vertical-align: middle; margin-right: 6px; background: var(--c); }
-  .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
-  .two > .card { margin-top: 14px; }
+  .badges { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .badge { border: 1px solid var(--border); background: var(--surface); border-radius: 999px; padding: 4px 12px; font-size: 13px; }
+  .badge::before { font-weight: 700; margin-right: 6px; content: "…"; }
+  .badge.pass::before { content: "✓"; color: var(--good); }
+  .badge.fail::before { content: "✗"; color: var(--bad); }
+  .badge.na { color: var(--ink-2); }
+  .badge.na::before { content: "–"; }
+  details { margin-top: 12px; }
+  summary { cursor: pointer; font-weight: 600; }
+  .row { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; margin-top: 10px; }
+  .row label { display: flex; flex-direction: column; font-size: 12px; color: var(--ink-2); gap: 2px; }
+  input[type=number] { width: 90px; }
+  .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; }
   .check { border-top: 1px solid var(--grid); padding: 8px 0; }
   .check b { display: block; }
-  .pass::before { content: "✓ passes  "; color: var(--good); font-weight: 700; }
-  .fail::before { content: "✗ does not pass  "; color: var(--bad); font-weight: 700; }
-  .wait::before { content: "… "; }
+  .check .pass::before { content: "✓ passes  "; color: var(--good); font-weight: 700; }
+  .check .fail::before { content: "✗ does not pass  "; color: var(--bad); font-weight: 700; }
+  .check .wait::before { content: "… "; }
   #tooltip { position: fixed; pointer-events: none; background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 4px 8px; font-size: 12px; white-space: pre; display: none; }
   .table-wrap { max-height: 260px; overflow: auto; }
   table { border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -58,13 +87,74 @@
 </head>
 <body>
 <main>
-  <h1>How a swarm forms: an animal aggregation PDE</h1>
-  <p class="muted">Animals are drawn toward places where they sense others, and move away where it is too crowded.</p>
-  <p class="eq">ρ_t + ( ρ s_x − r ρ² ρ_x )_x = 0, &nbsp; s − s_xx = ρ &nbsp; (periodic domain)</p>
+  <h1>How a school forms</h1>
+  <p class="muted">An animal aggregation PDE: fish swim toward others, and away from crowds.</p>
+
+  <section class="card rule" aria-label="The model">
+    <div class="eqs">
+      <math display="inline"><mrow><msub><mi>ρ</mi><mi>t</mi></msub><mo>+</mo><msub><mrow><mo>(</mo><mi>ρ</mi><mspace width="0.15em"/><mi>v</mi><mo>)</mo></mrow><mi>x</mi></msub><mo>=</mo><mn>0</mn></mrow></math>
+      <math display="inline"><mrow><mi>v</mi><mo>=</mo><msub class="pull"><mi>s</mi><mi>x</mi></msub><mo>−</mo><mrow class="push"><mi>r</mi><mspace width="0.1em"/><mi>ρ</mi><mspace width="0.1em"/><msub><mi>ρ</mi><mi>x</mi></msub></mrow></mrow></math>
+      <math display="inline"><mrow><mi>s</mi><mo>−</mo><msub><mi>s</mi><mrow><mi>x</mi><mi>x</mi></mrow></msub><mo>=</mo><mi>ρ</mi></mrow></math>
+    </div>
+    <div class="words">
+      <span>fish are never born or lost (<math><mi>ρ</mi></math> = fish per metre, <math><mi>v</mi></math> = swimming speed)</span>
+      <span class="pull">pulled toward where they sense others</span>
+      <span class="push">pushed away from crowding</span>
+      <span><math><mi>s</mi></math> = the density a fish senses around it</span>
+    </div>
+  </section>
+
+  <div class="scenarios" role="group" aria-label="What to watch">
+    <button class="main" data-i="0">Schools form</button>
+    <button class="main" data-i="7">Two schools merge</button>
+    <button class="main" data-i="2">A gap survives</button>
+    <button class="main" data-i="3">A gap fills in</button>
+  </div>
+  <div class="scenarios" role="group" aria-label="Test cases">
+    <span class="muted">Test cases:</span>
+    <button class="small" data-i="4">One big school</button>
+    <button class="small" data-i="5">Exact school shape</button>
+    <button class="small" data-i="6">Small-wave growth</button>
+    <button class="small" data-i="1">Ripples fade</button>
+  </div>
+  <p class="muted" id="regime"></p>
 
   <section class="card">
+    <p id="status" aria-live="polite">computing…</p>
+    <canvas id="fish" height="190" aria-label="Fish along a line; click one to see what moves it"></canvas>
+    <div class="forces" aria-label="What moves the chosen fish">
+      <span class="pull"><b>Pull</b> toward others <math><msub><mi>s</mi><mi>x</mi></msub></math> = <span id="pullVal"></span></span>
+      <span class="push"><b>Push</b> from crowding <math><mrow><mo>−</mo><mi>r</mi><mi>ρ</mi><msub><mi>ρ</mi><mi>x</mi></msub></mrow></math> = <span id="pushVal"></span></span>
+      <span><b>Speed</b> <math><mi>v</mi></math> = <span id="netVal"></span></span>
+    </div>
+    <p class="muted" id="fishNote"></p>
+    <div class="legend" id="legend"></div>
+    <canvas id="profile" height="230" aria-label="Density against position at the chosen time"></canvas>
+    <div class="play">
+      <button id="play">Play</button>
+      <input type="range" id="time" min="0" max="0" value="0" aria-label="time">
+      <span id="timeLabel"></span>
+    </div>
+    <p class="muted">Quiet stretches are played faster; the clock shows the model time.</p>
+  </section>
+
+  <section class="card sliders">
+    <label>Crowd avoidance <math><mi>r</mi></math> = <output id="rOut"></output>
+      <input type="range" id="r" min="0.5" max="2.5" step="0.05"></label>
+    <label>How many fish: mean density <math><mover accent="true"><mi>ρ</mi><mo stretchy="true">‾</mo></mover></math> = <output id="meanOut"></output> <span class="muted" id="countOut"></span>
+      <input type="range" id="mean" min="0.05" max="2" step="0.005"></label>
+  </section>
+
+  <div class="badges" aria-label="Sanity checks">
+    <span class="badge" id="badgeMass">Fish conserved</span>
+    <span class="badge" id="badgeEnergy">Energy never rises</span>
+    <span class="badge" id="badgeHand">Matches hand result</span>
+    <span class="badge" id="badgeGrid">Coarser grid agrees</span>
+  </div>
+
+  <details class="card">
+    <summary>Settings</summary>
     <div class="row">
-      <label>Preset (regime)<select id="preset"></select></label>
       <label>Start shape<select id="shape">
         <option value="noise">almost uniform (small noise)</option>
         <option value="gap">large empty gap</option>
@@ -73,70 +163,48 @@
         <option value="block">one wide lopsided block</option>
         <option value="wave">single small wave</option>
       </select></label>
-      <label>Crowd avoidance r: <output id="rOut"></output><input type="range" id="r" min="0.5" max="2.5" step="0.05"></label>
-      <label>Mean density ρ̄: <output id="meanOut"></output><input type="range" id="mean" min="0.05" max="2" step="0.005"></label>
-    </div>
-    <div class="row" style="margin-top:10px">
       <label>Domain length L (in ℓ)<input type="number" id="L" min="10" max="100" step="5"></label>
       <label>End time (in ℓ/V)<input type="number" id="T" min="5" max="6000" step="5"></label>
       <label>Grid cells N<select id="N"><option>100</option><option>160</option><option>200</option><option>320</option><option>400</option></select></label>
       <label>Sensing range ℓ (m)<input type="number" id="ell" min="0.01" step="0.5" value="1"></label>
       <label>Speed V (m/s)<input type="number" id="speed" min="0.01" step="0.5" value="1"></label>
-      <button id="run">Run</button>
+      <button id="run">Run again</button>
     </div>
-    <p class="muted" id="regime"></p>
-  </section>
+  </details>
 
-  <section class="card">
-    <h2 id="profileTitle">Density along the line</h2>
-    <div class="legend" id="legend"></div>
-    <canvas id="profile" height="300" aria-label="Density against position at the chosen time"></canvas>
-    <div class="row" style="margin-top:8px"><button id="play">Play</button><span id="timeLabel"></span></div>
-    <input type="range" id="time" min="0" max="0" value="0" aria-label="time">
-  </section>
-
-  <section class="card">
-    <h2>Density in space and time</h2>
+  <details class="card" id="more">
+    <summary>Check details, more charts and data</summary>
+    <div class="check"><b>1. Number of animals is conserved</b><span id="massCheck" class="wait"></span></div>
+    <div class="check"><b>2. Energy <math><mrow><mi>E</mi><mo>=</mo><mo>∫</mo><mrow><mo>(</mo><mfrac><mi>r</mi><mn>3</mn></mfrac><msup><mi>ρ</mi><mn>3</mn></msup><mo>−</mo><mi>ρ</mi><mi>s</mi><mo>)</mo></mrow><mspace width="0.2em"/><mi>d</mi><mi>x</mi></mrow></math> never increases</b><span id="energyCheck" class="wait"></span></div>
+    <div class="check"><b>3. Comparison with a result worked out by hand</b><span id="handCheck" class="wait"></span></div>
+    <div class="check"><b>4. Grid halving (same run with N/2 cells)</b><span id="gridCheck" class="wait">waiting</span></div>
+    <h2 style="margin-top:14px">Density in space and time</h2>
     <canvas id="heat" height="280" aria-label="Density as colour, position across, time downward"></canvas>
-  </section>
-
-  <div class="two">
-    <section class="card">
-      <h2>Energy E (scaled, no unit): it must never rise</h2>
-      <canvas id="energy" height="200" aria-label="Energy against time"></canvas>
-    </section>
-    <section class="card">
-      <h2>Checks</h2>
-      <div class="check"><b>1. Number of animals is conserved</b><span id="massCheck" class="wait"></span></div>
-      <div class="check"><b>2. Energy never increases</b><span id="energyCheck" class="wait"></span></div>
-      <div class="check"><b>3. Comparison with a result worked out by hand</b><span id="handCheck" class="wait"></span></div>
-      <div class="check"><b>4. Grid halving (same run with N/2 cells)</b><span id="gridCheck" class="wait">waiting</span></div>
-    </section>
-  </div>
-
-  <section class="card" id="gridCard" hidden>
-    <h2>Grid halving: difference in final density, N cells minus N/2 cells</h2>
-    <canvas id="gridPlot" height="180" aria-label="Difference between the two grids"></canvas>
-  </section>
-
-  <section class="card">
-    <details>
+    <h2 style="margin-top:14px">Energy E (scaled, no unit): it must never rise</h2>
+    <canvas id="energy" height="200" aria-label="Energy against time"></canvas>
+    <div id="gridCard" hidden>
+      <h2 style="margin-top:14px">Grid halving: difference in final density, N cells minus N/2 cells</h2>
+      <canvas id="gridPlot" height="180" aria-label="Difference between the two grids"></canvas>
+    </div>
+    <details id="dataDetails">
       <summary>Data table (values behind the charts)</summary>
       <div class="two">
         <div><p class="muted">Current time</p><div class="table-wrap"><table id="profileTable"></table></div></div>
         <div><p class="muted">Every 10th frame</p><div class="table-wrap"><table id="historyTable"></table></div></div>
       </div>
     </details>
-  </section>
+  </details>
 
   <p class="muted" style="margin-top:14px">
     Model: C. Topaz, A. Bertozzi, M. Lewis, “A nonlocal continuum model for biological aggregation”,
-    <a href="https://arxiv.org/abs/q-bio/0504001">arXiv:q-bio/0504001</a>. It has no group migration and is not fitted to animal data.<br>
+    <a href="https://arxiv.org/abs/q-bio/0504001">arXiv:q-bio/0504001</a>, solved in one dimension on a periodic line.
+    It has no group migration and is not fitted to animal data; drawing the animals as fish is an illustration.<br>
     AI disclosure: the code of this viewer was written by Claude (AI).
   </p>
 </main>
 <div id="tooltip" role="status"></div>
 <script src="solver.js"></script>
+<script src="fish.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

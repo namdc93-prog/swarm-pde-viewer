@@ -17,6 +17,7 @@ Everything is computed in the browser.
 | File | Contents |
 |---|---|
 | `solver.js` | sensing equation, finite-volume time stepping, starting shapes, exact resting clump |
+| `fish.js` | the density drawn as fish that move with the model's velocity |
 | `app.js` | controls, checks and charts |
 | `index.html` | page layout |
 
@@ -27,11 +28,25 @@ Everything is computed in the browser.
 - `s - s_xx = rho` is a cyclic tridiagonal system, solved directly at every step.
 - The time step satisfies `dt <= 0.2 dx^2 / (r max(rho)^2)` and `dt <= 0.4 dx / max|velocity|`.
 
+## Using it
+
+Pick a situation at the top and it plays by itself. Click a fish to see the two parts of its velocity:
+the pull toward others (`s_x`) and the push away from crowding (`-r rho rho_x`). The two sliders change
+crowd avoidance `r` and mean density. The four badges show the checks; their numbers, the other
+charts, the data and the remaining settings are in the panels below.
+
+## The fish
+
+Above the density chart, the same density is drawn as fish. Their positions come from the solution:
+a fish moving with the velocity `s_x - r rho rho_x` always has the same number of animals between
+itself and `x = 0`, apart from those that have flowed through `x = 0`. The shape, the tail beat and
+the up-down position are only illustration. The paper's model is not specific to fish.
+
 ## Checks shown on the page
 
 1. Number of animals is conserved.
 2. The energy `E = integral (r/3) rho^3 - rho s` never increases (paper eq. 13).
-3. A result worked out by hand (presets beginning with "Check"): large-swarm density `3/(2r)`,
+3. A result worked out by hand (the test cases): large-swarm density `3/(2r)`,
    exact shape of a resting clump, growth rate of a small wave.
 4. Grid halving: the same run with N/2 cells.
 

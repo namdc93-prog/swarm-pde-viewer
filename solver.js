@@ -60,6 +60,7 @@ function makeSimulation(rho0, L, r) {
   const vel = new Float64Array(n);  // velocity at the face between cell i and cell i+1
   const flux = new Float64Array(n);
   let t = 0;
+  let passed = 0;  // animals that have crossed x = 0 rightwards (used to follow individuals)
   sense(rho, s);
 
   function advanceTo(target) {
@@ -78,6 +79,7 @@ function makeSimulation(rho0, L, r) {
       // stability limits: spreading (dx^2) and transport (dx)
       const dt = Math.min((0.2 * dx * dx) / (r * rmax * rmax + 1e-9), (0.4 * dx) / (vmax + 1e-9), target - t);
       for (let i = 0; i < n; i++) rho[i] -= (dt / dx) * (flux[i] - flux[i === 0 ? n - 1 : i - 1]);
+      passed += dt * flux[n - 1];
       t += dt;
       sense(rho, s);
     }
@@ -93,7 +95,7 @@ function makeSimulation(rho0, L, r) {
       energy += ((r / 3) * rho[i] ** 3 - rho[i] * s[i]) * dx;
       if (rho[i] > max) max = rho[i];
     }
-    return { t, rho: Float64Array.from(rho), s: Float64Array.from(s), mass, energy, max };
+    return { t, passed, rho: Float64Array.from(rho), s: Float64Array.from(s), mass, energy, max };
   }
 
   return { advanceTo, snapshot };
