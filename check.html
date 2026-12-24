@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Numerical checks: animal aggregation PDE</title>
+<style>
+  body { font: 15px/1.5 system-ui, "Segoe UI", sans-serif; max-width: 880px; margin: 0 auto; padding: 20px 16px; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  th, td { border-bottom: 1px solid #ccc; padding: 4px 8px; text-align: right; }
+  th:first-child, td:first-child { text-align: left; }
+</style>
+</head>
+<body>
+<h1>Numerical checks</h1>
+<p>Scaled variables, periodic line of length L, N cells, end time T. Every value is computed now, in this page, by <code>solver.js</code>.
+  <a href="index.html">Back to the viewer</a></p>
+<table id="results"><tr><th>Quantity</th><th>N</th><th>L</th><th>T</th><th>Predicted</th><th>Computed</th></tr></table>
+<p id="state">Running… the long cases take a while.</p>
+<p>AI disclosure: the code of this page was written by Claude (AI).</p>
+<script src="solver.js"></script>
+<script src="check.js"></script>
+</body>
+</html>

@@ -34,6 +34,21 @@
   p { margin: 4px 0; }
   .muted { color: var(--ink-2); font-size: 13px; }
   math { font-family: "Cambria Math", "STIX Two Math", "Latin Modern Math", math; }
+  .original { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 6px 8px; font-size: 19px; }
+  .term { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; }
+  .term math { min-height: 2.6em; display: flex; align-items: center; }
+  .term small { font-size: 12px; line-height: 1.3; max-width: 130px; color: var(--ink-2); }
+  .term.pull small { color: var(--pull); }
+  .term.push small { color: var(--push); }
+  .term.kernel { margin-left: 18px; }
+  .rule .eqs { border-top: 1px solid var(--grid); padding-top: 8px; }
+  .units { text-align: left; font-size: 13px; }
+  .units summary { font-weight: 400; color: var(--ink-2); text-align: center; }
+  .paper8 { font-size: 17px; overflow-x: auto; }
+  @media (max-width: 480px) { .paper8 { font-size: 13.5px; } .original { font-size: 17px; } }
+  .why { margin-top: 8px; border-left: 4px solid var(--bad); }
+  .why p { margin: 4px 0; font-size: 14px; }
+  .why button { font-size: 13px; margin-left: 6px; }
   .pull { color: var(--pull); }
   .push { color: var(--push); }
   .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px; margin-top: 12px; }
@@ -87,10 +102,20 @@
 </head>
 <body>
 <main>
-  <h1>How a school forms</h1>
+  <h1>How a swarm forms</h1>
   <p class="muted">An animal aggregation PDE: fish swim toward others, and away from crowds.</p>
 
   <section class="card rule" aria-label="The model">
+    <div class="original" aria-label="The equation of the paper in one dimension">
+      <span class="term "><math display="inline"><mfrac><mrow><mo>∂</mo><mi>ρ</mi></mrow><mrow><mo>∂</mo><mi>t</mi></mrow></mfrac></math><small>change in density here</small></span>
+      <span class="term"><math><mo>+</mo></math></span>
+      <span class="term "><math display="inline"><mrow><mfrac><mo>∂</mo><mrow><mo>∂</mo><mi>x</mi></mrow></mfrac><mo stretchy="false" minsize="2em" mathsize="200%">[</mo></mrow></math><small>flow out minus flow in</small></span>
+      <span class="term pull"><math display="inline"><mrow><mi>ρ</mi><mspace width="0.15em"/><mo>(</mo><mi>K</mi><mo>∗</mo><mfrac><mrow><mo>∂</mo><mi>ρ</mi></mrow><mrow><mo>∂</mo><mi>x</mi></mrow></mfrac><mo>)</mo></mrow></math><small>pull, toward where more fish are sensed</small></span>
+      <span class="term push"><math display="inline"><mrow><mo>−</mo><mi>r</mi><mspace width="0.1em"/><msup><mi>ρ</mi><mn>2</mn></msup><mspace width="0.1em"/><mfrac><mrow><mo>∂</mo><mi>ρ</mi></mrow><mrow><mo>∂</mo><mi>x</mi></mrow></mfrac></mrow></math><small>push, away from crowding</small></span>
+      <span class="term"><math><mrow><mo stretchy="false" minsize="2em" mathsize="200%">]</mo><mo>=</mo><mn>0</mn></mrow></math></span>
+      <span class="term kernel"><math display="inline"><mrow><mi>K</mi><mo>(</mo><mi>x</mi><mo>)</mo><mo>=</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><msup><mi>e</mi><mrow><mo>−</mo><mo>|</mo><mi>x</mi><mo>|</mo></mrow></msup></mrow></math><small>nearby fish count more</small></span>
+    </div>
+    <p class="muted">With <math><mrow><mi>s</mi><mo>=</mo><mi>K</mi><mo>∗</mo><mi>ρ</mi></mrow></math>, this is the same as the three lines below.</p>
     <div class="eqs">
       <math display="inline"><mrow><msub><mi>ρ</mi><mi>t</mi></msub><mo>+</mo><msub><mrow><mo>(</mo><mi>ρ</mi><mspace width="0.15em"/><mi>v</mi><mo>)</mo></mrow><mi>x</mi></msub><mo>=</mo><mn>0</mn></mrow></math>
       <math display="inline"><mrow><mi>v</mi><mo>=</mo><msub class="pull"><mi>s</mi><mi>x</mi></msub><mo>−</mo><mrow class="push"><mi>r</mi><mspace width="0.1em"/><mi>ρ</mi><mspace width="0.1em"/><msub><mi>ρ</mi><mi>x</mi></msub></mrow></mrow></math>
@@ -102,18 +127,29 @@
       <span class="push">pushed away from crowding</span>
       <span><math><mi>s</mi></math> = the density a fish senses around it</span>
     </div>
+    <details class="units">
+      <summary>With units: equation (8) of the paper</summary>
+      <p class="paper8"><math display="block"><mrow><mfrac><mrow><mo>∂</mo><mi>ρ</mi></mrow><mrow><mo>∂</mo><mi>t</mi></mrow></mfrac><mo>+</mo><mo>∇</mo><mo>⋅</mo><mrow><mo>(</mo><mi>V</mi><msup><mi>ℓ</mi><mrow><mi>n</mi><mo>+</mo><mn>1</mn></mrow></msup><mi>ρ</mi><mspace width="0.2em"/><mi>K</mi><mo>∗</mo><mo>∇</mo><mi>ρ</mi><mo>−</mo><mi>V</mi><mi>r</mi><msup><mi>ℓ</mi><mrow><mn>2</mn><mi>n</mi><mo>+</mo><mn>1</mn></mrow></msup><msup><mi>ρ</mi><mn>2</mn></msup><mo>∇</mo><mi>ρ</mi><mo>)</mo></mrow><mo>=</mo><mn>0</mn></mrow></math></p>
+      <ul>
+        <li><math><mi>ℓ</mi></math> (m): sensing range, how far a fish notices others.</li>
+        <li><math><mi>V</mi></math> (m/s): speed scale of the attraction.</li>
+        <li><math><mi>n</mi></math>: number of space dimensions (1 on this page, so the factors are <math><msup><mi>ℓ</mi><mn>2</mn></msup></math> and <math><msup><mi>ℓ</mi><mn>3</mn></msup></math>).</li>
+        <li><math><mi>ρ</mi></math> (animals/m in one dimension), <math><mi>r</mi></math> (no unit): strength of crowd avoidance.</li>
+        <li><math><mi>K</mi></math> is taken with total weight <math><mrow><mo>∫</mo><mi>K</mi><mi>d</mi><mi>x</mi><mo>=</mo><mn>1</mn></mrow></math>. The preprint writes <math><msup><mi>ℓ</mi><mi>n</mi></msup></math>, which does not match the units of this equation.</li>
+      </ul>
+    </details>
   </section>
 
   <div class="scenarios" role="group" aria-label="What to watch">
-    <button class="main" data-i="0">Schools form</button>
-    <button class="main" data-i="7">Two schools merge</button>
+    <button class="main" data-i="0">Swarms form</button>
+    <button class="main" data-i="7">Two swarms merge</button>
     <button class="main" data-i="2">A gap survives</button>
     <button class="main" data-i="3">A gap fills in</button>
   </div>
   <div class="scenarios" role="group" aria-label="Test cases">
     <span class="muted">Test cases:</span>
-    <button class="small" data-i="4">One big school</button>
-    <button class="small" data-i="5">Exact school shape</button>
+    <button class="small" data-i="4">One big swarm</button>
+    <button class="small" data-i="5">Exact swarm shape</button>
     <button class="small" data-i="6">Small-wave growth</button>
     <button class="small" data-i="1">Ripples fade</button>
   </div>
@@ -151,6 +187,7 @@
     <span class="badge" id="badgeHand">Matches hand result</span>
     <span class="badge" id="badgeGrid">Coarser grid agrees</span>
   </div>
+  <div class="card why" id="why" aria-live="polite" hidden></div>
 
   <details class="card">
     <summary>Settings</summary>
@@ -165,7 +202,7 @@
       </select></label>
       <label>Domain length L (in ℓ)<input type="number" id="L" min="10" max="100" step="5"></label>
       <label>End time (in ℓ/V)<input type="number" id="T" min="5" max="6000" step="5"></label>
-      <label>Grid cells N<select id="N"><option>100</option><option>160</option><option>200</option><option>320</option><option>400</option></select></label>
+      <label>Grid cells N<select id="N"><option>100</option><option>160</option><option>200</option><option>320</option><option>400</option><option>800</option></select></label>
       <label>Sensing range ℓ (m)<input type="number" id="ell" min="0.01" step="0.5" value="1"></label>
       <label>Speed V (m/s)<input type="number" id="speed" min="0.01" step="0.5" value="1"></label>
       <button id="run">Run again</button>

@@ -63,6 +63,7 @@ async function start() {
   run = { p, dx: p.L / p.N, frames: [], exact: null, done: false };
   headings = [];
   tails = [];
+  $("why").hidden = true;
   if (p.shape === "clump" || p.shape === "groups") {
     const M = p.mean * p.L;
     const clump = exactClump(M, p.r);
@@ -111,6 +112,92 @@ function prepare(current) {
     for (let i = 0; i < p.N; i++) biggest = Math.max(biggest, Math.abs(f.s[(i + 1) % p.N] - f.s[i]) / dx);
   }
   current.arrowMax = biggest;
+}
+
+// Separate swarms of a frame as [position, animals, peak]; null when there is no empty water.
+function swarmsOf(frame, L) {
+  const n = frame.rho.length;
+  const dx = L / n;
+  const start = frame.rho.findIndex((v) => v < 0.02);
+  if (start < 0) return null;
+  const out = [];
+  let mass = 0;
+  let moment = 0;
+  let peak = 0;
+  for (let j = 1; j <= n; j++) {
+    const i = (start + j) % n;
+    const v = frame.rho[i];
+    if (v >= 0.02) {
+      const x = (start + j + 0.5) * dx;       // unwrapped, so a swarm across the edge stays together
+      mass += v * dx;
+      moment += x * v * dx;
+      peak = Math.max(peak, v);
+    } else {
+      if (mass > 0.05) out.push([(moment / mass) % L, mass, peak]);
+      mass = moment = peak = 0;
+    }
+  }
+  return out.sort((a, b) => a[0] - b[0]);
+}
+
+// Under the badges: why a check did not pass, and what can be tried. The limits are never changed.
+function showWhy() {
+  const box = $("why");
+  box.textContent = "";
+  const notes = run ? [run.whyHand, run.whyGrid].filter(Boolean) : [];
+  for (const note of notes) {
+    const p = document.createElement("p");
+    p.textContent = note.text;
+    if (note.button) {
+      const b = document.createElement("button");
+      b.textContent = note.button;
+      b.addEventListener("click", () => {
+        $(note.field).value = note.value;
+        markScenario(-1);
+        start();
+      });
+      p.append(" ", b);
+    }
+    box.append(p);
+  }
+  box.hidden = notes.length === 0;
+}
+
+function handReason() {
+  const { p, frames } = run;
+  const last = frames[frames.length - 1];
+  if (p.shape === "wave") {
+    return { text: "Hand check: the growth-rate formula holds only while the wave is still tiny, and in this run it is not." };
+  }
+  const swarms = swarmsOf(last, p.L);
+  const filled = p.mean / (1.5 / p.r);       // share of the line a single swarm at 3/(2r) would need
+  if (p.shape === "block" && filled > 0.9) {
+    return { text: `Hand check: a swarm at 3/(2r) = ${(1.5 / p.r).toFixed(2)} would need ${Math.round(100 * filled)} % of the line, which leaves almost no empty water, so this run cannot test the formula for a large swarm.` };
+  }
+  const longer = p.T < 6000 ? { button: "Run longer, to t = 6000 (scaled)", field: "T", value: 6000 } : {};
+  if (swarms === null) {
+    return { text: `Hand check: the animals have spread over the whole line (r·ρ̄ = ${(p.r * p.mean).toFixed(2)}), so there is no swarm with empty water around it to compare with.` };
+  }
+  if (swarms.length > 1) {
+    const what = p.shape === "block" ? "3/(2r) is the density inside one very large swarm, so it does not apply to these smaller ones."
+      : "The exact shape is for a single resting swarm.";
+    return { text: `Hand check: the animals split into ${swarms.length} separate swarms. ${what}` };
+  }
+  return { text: "Hand check: the swarm is still changing, so its height or shape cannot be compared yet. It changes very slowly, more so when r is large.", ...longer };
+}
+
+function gridReason(fine, coarse) {
+  const { p } = run;
+  const a = swarmsOf(fine, p.L);
+  const b = swarmsOf(coarse, p.L);
+  const same = a && b && a.length > 0 && a.length === b.length &&
+    a.map((s) => s[1]).sort().every((m, i) => Math.abs(m - b.map((s) => s[1]).sort()[i]) <= 0.05 * m);
+  const found = same ? "The two grids agree on how many swarms form and how big they are, but not on exactly where they sit, and a small shift of a narrow swarm counts as a large difference."
+    : "The two grids do not yet agree on the pattern itself, so do not trust this picture.";
+  const cost = p.T > 600 ? "can take a few minutes" : "slower";
+  const next = p.N < 800 ? { button: `Run again with 800 cells (${cost})`, field: "N", value: 800 } : {};
+  const end = p.N < 800 ? "The limit stays 3 %." : "800 cells is the finest setting here and the limit stays 3 %: read these settings as qualitative only.";
+  return { text: `Grid check: ${found} ${end}`, ...next };
 }
 
 // ---------- the checks ------------------------------------------------------------------
@@ -186,6 +273,8 @@ function showChecks() {
   } else {
     verdict("handCheck", null, "No closed result applies to this start. Choose one of the test cases at the top.");
   }
+  run.whyHand = $("handCheck").className === "fail" ? handReason() : null;
+  showWhy();
 }
 
 async function gridCheck() {
@@ -205,7 +294,9 @@ async function gridCheck() {
   const l1 = (diff.reduce((s, v) => s + Math.abs(v), 0) * (p.L / coarseN)) / fine.mass;
   const worst = Math.max(...diff.map(Math.abs));
   verdict("gridCheck", l1 < 0.03, `${p.N} vs ${coarseN} cells: area between the curves ${(100 * l1).toFixed(2)} % of M (limit 3 %), largest pointwise gap ${(worst * unitScale().rho).toFixed(3)} animals/m.` +
-    (l1 < 0.03 ? "" : " Late in a run, separate swarms drift together very slowly and where they end up depends on the grid: try more cells or an earlier end time."));
+    (l1 < 0.03 ? "" : " Late in a run, narrow swarms are very sensitive to the grid."));
+  current.whyGrid = l1 < 0.03 ? null : gridReason(fine, coarse);
+  showWhy();
   current.diff = diff;
   $("gridCard").hidden = false;
   drawGrid();
@@ -351,7 +442,7 @@ let tails = [];                // phase of each tail beat
 
 const schoolSize = (M) => Math.min(120, Math.max(30, Math.round(M)));
 
-// The same density as a school of fish, with the same position axis as the chart below it.
+// The same density as a swarm of fish, with the same position axis as the chart below it.
 function drawFish() {
   const { p, frames } = run;
   const k = Math.min(Number($("time").value), frames.length - 1);
@@ -382,9 +473,9 @@ function drawFish() {
     return at;
   });
 
-  const each = fmt(M / count);
-  $("fishNote").textContent = `Click a fish to see what moves it. Each one stands for ${each} ${each === "1" ? "animal" : "animals"}; ` +
-    "up and down has no meaning.";
+  const how = Math.abs(M - count) < 0.5 ? "Each fish is one animal."
+    : `These ${count} fish together stand for ${fmt(M)} animals.`;
+  $("fishNote").textContent = `Click a fish to see what moves it. ${how} Up and down has no meaning.`;
 
   // arrows for the chosen fish
   const fish = drawn[chosen];
@@ -441,9 +532,9 @@ function describe(k, speeds) {
   }
   const resting = Math.max(...speeds.map(Math.abs)) <= 2e-3;
   const state = resting ? "almost at rest." : "still moving.";
-  if (schools > 1) return `${schools} schools with empty water between them, ${state}`;
+  if (schools > 1) return `${schools} swarms with empty water between them, ${state}`;
   const emptyShare = rho.filter((v) => v < empty).length / p.N;
-  return emptyShare < 0.5 ? `One big school with a gap in it, ${state}` : `One school with empty water around it, ${state}`;
+  return emptyShare < 0.5 ? `One big swarm with a gap in it, ${state}` : `One swarm with empty water around it, ${state}`;
 }
 
 // Advance the tail beats by one playback step.
@@ -594,8 +685,8 @@ function showRegime() {
   $("meanOut").textContent = mean.toFixed(3);
   $("countOut").textContent = `(${fmt(mean * L)} animals on ${L} sensing ranges)`;
   const k = r * mean;
-  const [sign, regime] = k < 1 ? [`${k.toFixed(2)} &lt; 1`, "an even spread is unstable, so schools form"]
-    : k < 1.5 ? [`1 &lt; ${k.toFixed(2)} &lt; 1.5`, "small ripples fade, but a large disturbance can leave a school"]
+  const [sign, regime] = k < 1 ? [`${k.toFixed(2)} &lt; 1`, "an even spread is unstable, so swarms form"]
+    : k < 1.5 ? [`1 &lt; ${k.toFixed(2)} &lt; 1.5`, "small ripples fade, but a large disturbance can leave a swarm"]
     : [`${k.toFixed(2)} &gt; 1.5`, "disturbances are expected to die out"];
   $("regime").innerHTML = `<math><mrow><mi>r</mi><mover accent="true"><mi>ρ</mi><mo stretchy="true">‾</mo></mover></mrow></math> = ${sign}: ${regime}.`;
 }

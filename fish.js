@@ -1,4 +1,4 @@
-// The density drawn as a school of fish. Written by Claude (AI).
+// The density drawn as a swarm of fish. Written by Claude (AI).
 //
 // Where the fish are is not invented. In one dimension a tracer that moves with the model's own
 // velocity, dX/dt = s_x - r rho rho_x, keeps a fixed amount of density behind it:

@@ -20,6 +20,7 @@ Everything is computed in the browser.
 | `fish.js` | the density drawn as fish that move with the model's velocity |
 | `app.js` | controls, checks and charts |
 | `index.html` | page layout |
+| `check.html`, `check.js` | rebuild the table of numerical checks |
 
 ## Method
 
@@ -41,6 +42,12 @@ Above the density chart, the same density is drawn as fish. Their positions come
 a fish moving with the velocity `s_x - r rho rho_x` always has the same number of animals between
 itself and `x = 0`, apart from those that have flowed through `x = 0`. The shape, the tail beat and
 the up-down position are only illustration. The paper's model is not specific to fish.
+
+## Reproducing the numbers
+
+Open `check.html` in a browser. It runs `solver.js` itself for the table of numerical checks in the
+report and prints each value with its grid `N`, domain length `L` and end time `T`. Nothing to
+install; it takes about a minute.
 
 ## Checks shown on the page
 
