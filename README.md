@@ -38,6 +38,8 @@ the pull toward others (`s_x`) and the push away from crowding (`-r rho rho_x`).
 crowd avoidance `r` and mean density. The four badges show the checks; their numbers, the other
 charts, the data and the remaining settings are in the panels below.
 
+The page has one fold-out section per homework. Homework 2 is open when the page loads; click the “Homework 1” bar to open the numerical solver.
+
 ## The fish
 
 Above the density chart, the same density is drawn as fish. Their positions come from the solution:

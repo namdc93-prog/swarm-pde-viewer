@@ -395,6 +395,7 @@ function currentFrame() {
 }
 
 function drawProfile() {
+  if (!$("hw1").open) return;            // a folded section has no width to draw into
   const { p, frames } = run;
   const u = unitScale();
   const frame = currentFrame();
@@ -444,6 +445,7 @@ const schoolSize = (M) => Math.min(120, Math.max(30, Math.round(M)));
 
 // The same density as a swarm of fish, with the same position axis as the chart below it.
 function drawFish() {
+  if (!$("hw1").open) return;
   const { p, frames } = run;
   const k = Math.min(Number($("time").value), frames.length - 1);
   const { g, w, h } = setupCanvas($("fish"));
@@ -563,6 +565,7 @@ function frameAt(t) {
 }
 
 function drawHeat() {
+  if (!$("hw1").open) return;
   const { p, frames } = run;
   const u = unitScale();
   const { g, box } = setupCanvas($("heat"));
@@ -618,6 +621,7 @@ function drawHeat() {
 }
 
 function drawEnergy() {
+  if (!$("hw1").open) return;
   const { p, frames } = run;
   const u = unitScale();
   const { g, box } = setupCanvas($("energy"));
@@ -640,6 +644,7 @@ function drawEnergy() {
 }
 
 function drawGrid() {
+  if (!$("hw1").open) return;
   const { p, diff } = run;
   const u = unitScale();
   const { g, box } = setupCanvas($("gridPlot"));
@@ -749,6 +754,7 @@ $("time").addEventListener("input", () => { stopPlaying(); showTime(); });
 $("play").addEventListener("click", () => (playing ? stopPlaying() : play()));
 $("dataDetails").addEventListener("toggle", () => { if (run && run.done) fillTables(); });
 $("more").addEventListener("toggle", () => { drawAll(); });
+$("hw1").addEventListener("toggle", () => { if ($("hw1").open) drawAll(); else stopPlaying(); });
 $("fish").addEventListener("click", (e) => {
   if (!run || !run.done) return;
   const b = $("fish").getBoundingClientRect();

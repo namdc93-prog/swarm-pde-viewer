@@ -110,12 +110,29 @@
   #netTanks { cursor: pointer; }
   #netTable { width: 100%; margin-top: 8px; }
   #netTable th:nth-child(-n+2), #netTable td:nth-child(-n+2) { text-align: left; }
+  /* one fold-out per homework */
+  .hw { margin-top: 16px; }
+  .hw > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; list-style: none; background: var(--surface); border: 1px solid var(--axis); border-radius: 10px; padding: 12px 16px; }
+  .hw > summary::-webkit-details-marker { display: none; }
+  .hw > summary::before { content: "▸"; width: 14px; font-size: 18px; color: var(--ink-2); }
+  .hw[open] > summary::before { content: "▾"; }
+  .hw > summary::after { content: "click to open"; margin-left: auto; font-size: 13px; font-weight: 400; color: var(--ink-2); }
+  .hw[open] > summary::after { content: "click to close"; }
+  .hw > summary:hover { border-color: var(--series-1); }
+  .hw > summary b { font-size: 18px; }
+  .hw > summary .muted { font-weight: 400; }
+  .hw > summary .tag { border: 1px solid var(--axis); border-radius: 6px; padding: 2px 10px; font-size: 13px; white-space: nowrap; }
+  #hw2 > summary { border: 2px solid var(--series-1); }
+  #hw2 > summary .tag { background: var(--series-1); border-color: var(--series-1); color: #fff; }
 </style>
 </head>
 <body>
 <main>
   <h1>How a swarm forms</h1>
   <p class="muted">An animal aggregation PDE: fish swim toward others, and away from crowds.</p>
+
+  <details class="hw" id="hw1">
+  <summary><span class="tag">Homework 1</span><b>Numerical solver</b><span class="muted">the equation and an interactive simulation</span></summary>
 
   <section class="card rule" aria-label="The model">
     <div class="original" aria-label="The equation of the paper in one dimension">
@@ -244,9 +261,14 @@
     </details>
   </details>
 
+  </details>
+
+  <details class="hw" id="hw2" open>
+  <summary><span class="tag">Homework 2</span><b>Neural networks</b><span class="muted">compared with the numerical solution</span></summary>
+
   <section class="card" id="nets" aria-label="Neural network solvers">
-    <h2>Homework 2: neural networks beside the numerical solution</h2>
-    <p class="muted">One fixed case: two swarms merge, r = 1, mean density 0.3, L = 30, 160 cells, t = 0 to 60 (scaled units). The controls above do not change this part. The networks learned from t ≤ 50 only; <b>t &gt; 50 is held out</b>.</p>
+    <p class="muted">Same equation as Homework 1: <math><mrow><msub><mi>ρ</mi><mi>t</mi></msub><mo>+</mo><msub><mrow><mo>(</mo><mi>ρ</mi><msub><mi>s</mi><mi>x</mi></msub><mo>−</mo><mi>r</mi><msup><mi>ρ</mi><mn>2</mn></msup><msub><mi>ρ</mi><mi>x</mi></msub><mo>)</mo></mrow><mi>x</mi></msub><mo>=</mo><mn>0</mn><mo>,</mo><mspace width="0.8em"/><mi>s</mi><mo>−</mo><msub><mi>s</mi><mrow><mi>x</mi><mi>x</mi></mrow></msub><mo>=</mo><mi>ρ</mi></mrow></math> (<math><mi>ρ</mi></math> = animal density, <math><mi>s</mi></math> = sensed density).</p>
+    <p class="muted">One fixed case: two swarms merge, r = 1, mean density 0.3, L = 30, 160 cells, t = 0 to 60 (scaled units). The Homework 1 controls do not change this part. The networks learned from t ≤ 50 only; <b>t &gt; 50 is held out</b>.</p>
     <div class="row">
       <label>Neural solver<select id="netPick"></select></label>
       <label>Open a solution file, e.g. a training snapshot<input type="file" id="netFile" accept=".json,application/json"></label>
@@ -281,6 +303,7 @@
     <div class="scroll-x"><table id="netTable"></table></div>
     <p class="muted">Errors are computed in your browser over every grid point, for one trained network each (seed 0); a report that averages several seeds or uses other test points gives slightly different numbers.</p>
   </section>
+  </details>
 
   <p class="muted" style="margin-top:14px">
     Model: C. Topaz, A. Bertozzi, M. Lewis, “A nonlocal continuum model for biological aggregation”,

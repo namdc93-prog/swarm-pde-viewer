@@ -327,7 +327,7 @@
   // ---------- controls ----------------------------------------------------------------------
 
   function showTime() {
-    if (!solvers.length) return;
+    if (!solvers.length || !$("hw2").open) return;
     drawTanks();
     drawMaps();
     drawProfileChart();
@@ -400,6 +400,7 @@
     select(solvers.length - 1);
   });
   window.addEventListener("resize", showTime);
+  $("hw2").addEventListener("toggle", () => { if ($("hw2").open) showTime(); else stop(); });
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", showTime);
 
   async function load() {
