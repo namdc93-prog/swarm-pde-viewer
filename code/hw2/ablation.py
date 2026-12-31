@@ -91,6 +91,7 @@ def plot():
     for ext in ("png", "pdf"):
         fig2.savefig(PINN / f"ablation_error_time.{ext}", dpi=300)
 
+    (OUT / "backup").mkdir(parents=True, exist_ok=True)   # 새로 받은 저장소에는 이 폴더가 없다
     for name in ("ablation_maps", "ablation_error_time"):
         for ext in ("png", "pdf"):
             shutil.copy(PINN / f"{name}.{ext}", OUT / "backup" / f"pinn_{name}.{ext}")

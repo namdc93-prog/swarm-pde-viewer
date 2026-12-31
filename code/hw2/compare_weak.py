@@ -58,6 +58,7 @@ for name, label in NAMES.items():
 
 
 def save(fig, name):
+    (OUT / "backup").mkdir(parents=True, exist_ok=True)   # 새로 받은 저장소에는 이 폴더가 없다
     for ext in ("png", "pdf"):
         fig.savefig(PINN / f"{name}.{ext}", dpi=300)
         shutil.copy(PINN / f"{name}.{ext}", OUT / "backup" / f"pinn_{name}.{ext}")
