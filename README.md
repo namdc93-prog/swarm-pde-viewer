@@ -79,6 +79,21 @@ The comparison also draws one tank of fish per solution (the fish of `fish.js`):
 and red fish are where the numerical solution has no animals.
 Opening `index.html` straight from disk cannot read `solutions/`; serve the folder (`python -m http.server`).
 
+## Homework 2: training code
+
+`code/hw2/` holds the PyTorch code that trained the networks and made the report's figures. The comments are in
+Korean. Results are written to `hw2/results/`, which is not in this repository, so run the scripts in this order
+from `code/hw2/`. Tested with Python 3.13, NumPy 2.5, PyTorch 2.16 (CPU) and Matplotlib 3.11. The figures use the
+Windows font Malgun Gothic.
+
+| step | command | what it does |
+|---|---|---|
+| 1 | `python train_mlp.py` | data-only networks (Part A); the reference solution comes from `solver.py`, a port of `solver.js` |
+| 2 | `python train_pinn.py check`, then `python train_pinn.py` | residual check on known functions; all PINN runs, including the weak form and the reduced-weight controls (takes longest) |
+| 3 | `python ablation.py`, `compare_weak.py`, `diagnose.py`, `plot_pinn.py`, `plot_mlp.py`, `report_figs.py` | comparisons, diagnosis and figures |
+| 4 | `python choices.py`, then `python choices.py report`; `python mlp_controls.py` | choices the AI made without being asked, changed one at a time |
+| - | `python sweep.py depth lr points` | Part A: one setting of the student's guess changed at a time |
+
 ## Limits
 
 - The model cannot make a group migrate, and it is not fitted to animal data.
