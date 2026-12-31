@@ -5,12 +5,12 @@ Web viewer for the 1D aggregation model of Topaz, Bertozzi and Lewis
 
     rho_t + ( rho s_x - r rho^2 rho_x )_x = 0,     s - s_xx = rho,     periodic in x
 
-Homework 1, MECH0790 (Physics-Aware Deep Learning).
+Homeworks 1 and 2, MECH0790 (Physics-Aware Deep Learning).
 
 ## Run it
 
 Open `index.html` in a browser. There is nothing to install and nothing to build.
-Everything is computed in the browser.
+The numerical solution is computed in the browser.
 
 ## Files
 
@@ -20,6 +20,8 @@ Everything is computed in the browser.
 | `fish.js` | the density drawn as fish that move with the model's velocity |
 | `app.js` | controls, checks and charts |
 | `index.html` | page layout |
+| `compare.js` | Homework 2: neural-network solutions beside the numerical one |
+| `solutions/*.json` | the trained networks' solutions |
 | `check.html`, `check.js` | rebuild the table of numerical checks |
 
 ## Method
@@ -56,6 +58,26 @@ install; it takes about a minute.
 3. A result worked out by hand (the test cases): large-swarm density `3/(2r)`,
    exact shape of a resting clump, growth rate of a small wave.
 4. Grid halving: the same run with N/2 cells.
+
+## Homework 2: neural-network solvers
+
+One fixed case (two swarms merge, `r = 1`, mean 0.3, `L = 30`, 160 cells, `t` from 0 to 60). The numerical
+solution is computed in the browser; the networks (tanh MLP, 4 layers of 64) were trained on `t <= 50` with
+PyTorch, so `t > 50` is held out.
+
+| solver | trained with |
+|---|---|
+| MLP surface fitting | 2000 data points |
+| PINN physics only | equation, initial and periodic conditions |
+| PINN data + physics | 200 data points and the above |
+| MLP surface fitting (200 points) | the same 200 data points only, for a fair comparison |
+
+Solution file format (JSON): `solver` (name), `x` (160 cell centres), `t` (times), `rho` and `s`
+(one list of 160 values per time); optionally `t_train_max`, `data_points`, `seed`, `case`. Any file in this
+format, such as a snapshot saved during training, can be opened with the button on the page.
+The comparison also draws one tank of fish per solution (the fish of `fish.js`): the right number of fish is 60,
+and red fish are where the numerical solution has no animals.
+Opening `index.html` straight from disk cannot read `solutions/`; serve the folder (`python -m http.server`).
 
 ## Limits
 

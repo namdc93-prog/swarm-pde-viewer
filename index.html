@@ -98,6 +98,18 @@
   table { border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
   th, td { padding: 2px 12px; text-align: right; border-bottom: 1px solid var(--grid); }
   a { color: var(--series-1); }
+  .maps { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
+  .maps figure { margin: 0; min-width: 0; }
+  .maps figcaption { font-size: 13px; font-weight: 600; text-align: center; }
+  .scales { display: flex; flex-wrap: wrap; gap: 4px 22px; font-size: 13px; color: var(--ink-2); margin: 4px 0 8px; }
+  .bar { display: inline-block; width: 90px; height: 10px; border: 1px solid var(--axis); vertical-align: middle; }
+  .bar.density { background: linear-gradient(to right, var(--ramp-lo), var(--ramp-mid), var(--ramp-hi)); }
+  .bar.difference { background: linear-gradient(to right, var(--ramp-lo), var(--bad)); }
+  .scroll-x { overflow-x: auto; }
+  .wrong { color: var(--bad); }
+  #netTanks { cursor: pointer; }
+  #netTable { width: 100%; margin-top: 8px; }
+  #netTable th:nth-child(-n+2), #netTable td:nth-child(-n+2) { text-align: left; }
 </style>
 </head>
 <body>
@@ -232,16 +244,55 @@
     </details>
   </details>
 
+  <section class="card" id="nets" aria-label="Neural network solvers">
+    <h2>Homework 2: neural networks beside the numerical solution</h2>
+    <p class="muted">One fixed case: two swarms merge, r = 1, mean density 0.3, L = 30, 160 cells, t = 0 to 60 (scaled units). The controls above do not change this part. The networks learned from t ≤ 50 only; <b>t &gt; 50 is held out</b>.</p>
+    <div class="row">
+      <label>Neural solver<select id="netPick"></select></label>
+      <label>Open a solution file, e.g. a training snapshot<input type="file" id="netFile" accept=".json,application/json"></label>
+    </div>
+    <p class="muted" id="netAbout"></p>
+    <p id="netMsg" aria-live="polite">loading the solution files…</p>
+    <h2 style="margin-top:14px">The same moment, as fish</h2>
+    <p class="muted">Each fish stands for the same number of animals and is placed where that solution puts its density.
+      The model never creates or removes animals, so every tank should hold <b>60 fish</b>.
+      <b class="wrong">Red fish</b> swim where the numerical solution has empty water (grey). Up and down has no meaning. Click a tank to study that network below.</p>
+    <canvas id="netTanks" height="400" aria-label="One tank of fish for the numerical solution and one for each network"></canvas>
+    <div class="play">
+      <button id="netPlay">Play</button>
+      <input type="range" id="netTime" min="0" max="0" value="0" aria-label="time of the comparison">
+      <span id="netTimeLabel"></span>
+    </div>
+    <div class="maps">
+      <figure><figcaption>Numerical</figcaption><canvas id="mapNum" height="260" aria-label="Numerical density as colour"></canvas></figure>
+      <figure><figcaption id="mapNetTitle">Network</figcaption><canvas id="mapNet" height="260" aria-label="Network density as colour"></canvas></figure>
+      <figure><figcaption>Difference |network − numerical|</figcaption><canvas id="mapDiff" height="260" aria-label="Absolute difference as colour"></canvas></figure>
+    </div>
+    <div class="scales">
+      <span>density 0 <i class="bar density"></i> <span id="densityMax"></span></span>
+      <span>difference 0 <i class="bar difference"></i> 0.3 or more</span>
+      <span>negative network densities are drawn as 0 on the maps</span>
+    </div>
+    <div class="legend" id="netLegend"></div>
+    <canvas id="netProfile" height="230" aria-label="Numerical and network density at the chosen time"></canvas>
+    <h2 style="margin-top:14px">Relative error of ρ at each time</h2>
+    <div class="legend" id="errLegend"></div>
+    <canvas id="netError" height="250" aria-label="Error against time for every network, logarithmic axis"></canvas>
+    <div class="scroll-x"><table id="netTable"></table></div>
+    <p class="muted">Errors are computed in your browser over every grid point, for one trained network each (seed 0); a report that averages several seeds or uses other test points gives slightly different numbers.</p>
+  </section>
+
   <p class="muted" style="margin-top:14px">
     Model: C. Topaz, A. Bertozzi, M. Lewis, “A nonlocal continuum model for biological aggregation”,
     <a href="https://arxiv.org/abs/q-bio/0504001">arXiv:q-bio/0504001</a>, solved in one dimension on a periodic line.
     It has no group migration and is not fitted to animal data; drawing the animals as fish is an illustration.<br>
-    AI disclosure: the code of this viewer was written by Claude (AI).
+    AI disclosure: the code of this viewer, including the neural-network training and comparison, was written by Claude (AI).
   </p>
 </main>
 <div id="tooltip" role="status"></div>
 <script src="solver.js"></script>
 <script src="fish.js"></script>
 <script src="app.js"></script>
+<script src="compare.js"></script>
 </body>
 </html>
